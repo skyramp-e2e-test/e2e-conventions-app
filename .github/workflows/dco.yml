@@ -1,0 +1,36 @@
+name: DCO
+
+# Every commit of a pull request carries exactly one "Signed-off-by:" line naming its author
+# (Developer Certificate of Origin). Test data for the Testbot end-to-end suite.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dco:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check Signed-off-by on every commit
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          bad=0
+          for c in $(git rev-list --no-merges "$BASE..$HEAD"); do
+            author="$(git log -1 --format='%an <%ae>' "$c")"
+            n=$(git log -1 --format='%B' "$c" | grep -c '^Signed-off-by: ' || true)
+            if [ "$n" -ne 1 ]; then
+              echo "::error::$(git log -1 --format=%h "$c"): $n Signed-off-by lines (need exactly 1)"; bad=1
+            elif ! git log -1 --format='%B' "$c" | grep -qxF "Signed-off-by: $author"; then
+              echo "::error::$(git log -1 --format=%h "$c"): Signed-off-by does not match the author"; bad=1
+            else
+              echo "$(git log -1 --format=%h "$c"): signed off by its author"
+            fi
+          done
+          exit $bad
