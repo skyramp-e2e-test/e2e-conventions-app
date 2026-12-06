@@ -1,0 +1,22 @@
+name: Semantic pull request title
+
+# The pull request title follows Conventional Commits: "<type>(<scope>)?!?: <subject>".
+# Test data for the Testbot end-to-end suite.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  title:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          re='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9._/-]+\))?!?: [^ ].*[^.]$'
+          if [[ "$TITLE" =~ $re ]]; then echo "Title OK: $TITLE"; else echo "::error::Title is not a Conventional Commits title: $TITLE"; exit 1; fi
