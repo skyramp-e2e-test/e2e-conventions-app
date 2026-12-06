@@ -1,0 +1,29 @@
+name: commitlint
+
+# Every commit message of a pull request follows Conventional Commits (commitlint, config-conventional).
+# Test data for the Testbot end-to-end suite.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  commitlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Lint the commit messages
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Installed into the checkout (not saved): commitlint.config.js extends config-conventional from here.
+          npm install --no-save --no-audit --no-fund @commitlint/cli@19 @commitlint/config-conventional@19
+          npx commitlint --from "$BASE" --to "$HEAD" --verbose
