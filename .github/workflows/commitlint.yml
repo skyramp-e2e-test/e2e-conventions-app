@@ -23,4 +23,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: npx --yes -p @commitlint/cli@19 -p @commitlint/config-conventional@19 commitlint --from "$BASE" --to "$HEAD" --verbose
+        run: |
+          # Installed into the checkout (not saved): commitlint.config.js extends config-conventional from here.
+          npm install --no-save --no-audit --no-fund @commitlint/cli@19 @commitlint/config-conventional@19
+          npx commitlint --from "$BASE" --to "$HEAD" --verbose
