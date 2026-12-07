@@ -1,6 +1,6 @@
 'use strict';
 
-const MAX_TITLE = 100;
+const MAX_TITLE = 80;
 const MAX_BODY = 2000;
 
 // Returns { note } with trimmed fields, or { error } describing the first problem.
