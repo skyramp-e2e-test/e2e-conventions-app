@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createApp } = require('../src/app');
+const { MAX_TITLE } = require('../src/notes');
 
 // Stand-in for the pg pool: records queries and returns the given rows.
 function fakePool(rows = []) {
@@ -78,5 +79,42 @@ test('DELETE /api/notes/:id returns 204 when the note existed', async () => {
     const res = await fetch(`${base}/api/notes/3`, { method: 'DELETE' });
     assert.equal(res.status, 204);
     assert.deepEqual(pool.queries[0].params, [3]);
+  });
+});
+
+test('POST /api/notes with a title over 80 characters returns 400 and writes nothing', async () => {
+  for (const length of [81, 100]) {
+    const pool = fakePool();
+    await withServer(pool, async (base) => {
+      const res = await fetch(`${base}/api/notes`, json({ title: 'x'.repeat(length) }));
+      assert.equal(res.status, 400, `length ${length}`);
+      assert.deepEqual(await res.json(), { error: 'title must be at most 80 characters' }, `length ${length}`);
+      assert.equal(pool.queries.length, 0, `length ${length}`);
+    });
+  }
+});
+
+test('POST /api/notes creates a note with an 80-character title', async () => {
+  const row = { id: 9, title: 'x'.repeat(80), body: '', created_at: '2026-01-01T00:00:00Z' };
+  const pool = fakePool([row]);
+  await withServer(pool, async (base) => {
+    const res = await fetch(`${base}/api/notes`, json({ title: 'x'.repeat(80) }));
+    assert.equal(res.status, 201);
+    assert.equal(pool.queries.length, 1);
+    assert.deepEqual(pool.queries[0].params, ['x'.repeat(80), '']);
+  });
+});
+
+test('GET / limits the title input to the API title limit of 80 characters', async () => {
+  await withServer(fakePool(), async (base) => {
+    const res = await fetch(`${base}/`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    const input = html.match(/<input\b[^>]*\bid="title"[^>]*>/);
+    assert.ok(input, 'the page has an input with id="title"');
+    const maxlength = input[0].match(/\bmaxlength="(\d+)"/);
+    assert.ok(maxlength, 'the title input has a maxlength');
+    assert.equal(Number(maxlength[1]), 80);
+    assert.equal(Number(maxlength[1]), MAX_TITLE);
   });
 });
