@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createApp } = require('../src/app');
+const { MAX_TITLE, MAX_BODY } = require('../src/notes');
 
 // Stand-in for the pg pool: records queries and returns the given rows.
 function fakePool(rows = []) {
@@ -78,5 +79,42 @@ test('DELETE /api/notes/:id returns 204 when the note existed', async () => {
     const res = await fetch(`${base}/api/notes/3`, { method: 'DELETE' });
     assert.equal(res.status, 204);
     assert.deepEqual(pool.queries[0].params, [3]);
+  });
+});
+
+test('POST /api/notes refuses a title over 80 characters and writes nothing', async () => {
+  for (const length of [81, 100]) {
+    const pool = fakePool();
+    await withServer(pool, async (base) => {
+      const res = await fetch(`${base}/api/notes`, json({ title: 'x'.repeat(length), body: 'b' }));
+      assert.equal(res.status, 400, `length ${length}`);
+      assert.deepEqual(await res.json(), { error: 'title must be at most 80 characters' }, `length ${length}`);
+      assert.equal(pool.queries.length, 0, `length ${length}`);
+    });
+  }
+});
+
+test('POST /api/notes creates a note with an 80-character title', async () => {
+  const row = { id: 9, title: 'x'.repeat(80), body: '', created_at: '2026-01-01T00:00:00Z' };
+  const pool = fakePool([row]);
+  await withServer(pool, async (base) => {
+    const res = await fetch(`${base}/api/notes`, json({ title: 'x'.repeat(80) }));
+    assert.equal(res.status, 201);
+    assert.deepEqual(await res.json(), row);
+    assert.equal(pool.queries.length, 1);
+    assert.deepEqual(pool.queries[0].params, ['x'.repeat(80), '']);
+  });
+});
+
+test('GET / limits the title input to the server title limit', async () => {
+  await withServer(fakePool(), async (base) => {
+    const res = await fetch(`${base}/`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    const bodyMax = html.match(/<textarea\b[^>]*\bid="body"[^>]*\bmaxlength="(\d+)"/);
+    assert.equal(Number(bodyMax?.[1]), MAX_BODY);
+    const titleMax = html.match(/<input\b[^>]*\bid="title"[^>]*\bmaxlength="(\d+)"/);
+    assert.equal(Number(titleMax?.[1]), 80);
+    assert.equal(MAX_TITLE, 80);
   });
 });
