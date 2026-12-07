@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createApp } = require('../src/app');
+const { MAX_TITLE, MAX_BODY } = require('../src/notes');
 
 // Stand-in for the pg pool: records queries and returns the given rows.
 function fakePool(rows = []) {
@@ -78,5 +79,44 @@ test('DELETE /api/notes/:id returns 204 when the note existed', async () => {
     const res = await fetch(`${base}/api/notes/3`, { method: 'DELETE' });
     assert.equal(res.status, 204);
     assert.deepEqual(pool.queries[0].params, [3]);
+  });
+});
+
+test('POST /api/notes accepts an 80-character title and stores it', async () => {
+  const title = 'a'.repeat(80);
+  const pool = fakePool([{ id: 9, title, body: '', created_at: '2026-01-01T00:00:00Z' }]);
+  await withServer(pool, async (base) => {
+    const res = await fetch(`${base}/api/notes`, json({ title }));
+    assert.equal(res.status, 201);
+    assert.equal(pool.queries.length, 1);
+    assert.deepEqual(pool.queries[0].params, [title, '']);
+    assert.equal(pool.queries[0].params[0].length, 80);
+  });
+});
+
+test('POST /api/notes refuses an 81- or 100-character title with 400 and writes nothing', async () => {
+  for (const length of [81, 100]) {
+    const pool = fakePool([{ id: 1 }]);
+    await withServer(pool, async (base) => {
+      const res = await fetch(`${base}/api/notes`, json({ title: 'a'.repeat(length), body: 'x' }));
+      assert.equal(res.status, 400, `length ${length}`);
+      assert.deepEqual(await res.json(), { error: 'title must be at most 80 characters' }, `length ${length}`);
+      assert.equal(pool.queries.length, 0, `length ${length}`);
+    });
+  }
+});
+
+test('GET / serves a title field whose maxlength matches the server limit', async () => {
+  await withServer(fakePool(), async (base) => {
+    const res = await fetch(`${base}/`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    const titleInput = html.match(/<input\b[^>]*\bid="title"[^>]*>/);
+    const bodyArea = html.match(/<textarea\b[^>]*\bid="body"[^>]*>/);
+    assert.ok(titleInput, 'title input is on the page');
+    assert.ok(bodyArea, 'body textarea is on the page');
+    assert.equal(MAX_TITLE, 80);
+    assert.equal(titleInput[0].match(/\bmaxlength="(\d+)"/)?.[1], String(MAX_TITLE));
+    assert.equal(bodyArea[0].match(/\bmaxlength="(\d+)"/)?.[1], String(MAX_BODY));
   });
 });
