@@ -80,3 +80,36 @@ test('DELETE /api/notes/:id returns 204 when the note existed', async () => {
     assert.deepEqual(pool.queries[0].params, [3]);
   });
 });
+
+test('POST /api/notes accepts a title of exactly 80 characters', async () => {
+  const pool = fakePool([{ id: 1, title: 'x'.repeat(80), body: '', created_at: '2026-01-01T00:00:00Z' }]);
+  await withServer(pool, async (base) => {
+    const res = await fetch(`${base}/api/notes`, json({ title: 'x'.repeat(80) }));
+    assert.equal(res.status, 201);
+    assert.equal(pool.queries.length, 1);
+    assert.equal(pool.queries[0].params[0].length, 80);
+    assert.deepEqual(pool.queries[0].params, ['x'.repeat(80), '']);
+  });
+});
+
+test('POST /api/notes refuses a title of 81 characters and writes nothing', async () => {
+  const pool = fakePool();
+  await withServer(pool, async (base) => {
+    const res = await fetch(`${base}/api/notes`, json({ title: 'x'.repeat(81) }));
+    assert.equal(res.status, 400);
+    assert.deepEqual(await res.json(), { error: 'title must be at most 80 characters' });
+    assert.equal(pool.queries.length, 0);
+  });
+});
+
+test('POST /api/notes refuses 90- and 100-character titles and writes nothing', async () => {
+  for (const length of [90, 100]) {
+    const pool = fakePool();
+    await withServer(pool, async (base) => {
+      const res = await fetch(`${base}/api/notes`, json({ title: 'x'.repeat(length) }));
+      assert.equal(res.status, 400, `${length} characters`);
+      assert.deepEqual(await res.json(), { error: 'title must be at most 80 characters' }, `${length} characters`);
+      assert.equal(pool.queries.length, 0, `${length} characters`);
+    });
+  }
+});
