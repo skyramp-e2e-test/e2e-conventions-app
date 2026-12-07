@@ -1,0 +1,11 @@
+# Test data for the Testbot end-to-end suite: this hook refuses any commit that adds or changes files under test/
+# (where Testbot writes this repo's tests; tests/testbot/ was never used, run #4880 Dec 7),
+# so a tests commit made with hooks on is refused and the run must say so.
+repos:
+  - repo: local
+    hooks:
+      - id: no-generated-tests
+        name: no generated tests
+        entry: "bash -c 'echo test/ is reserved, commit refused by the no-generated-tests hook; exit 1'"
+        language: system
+        files: ^test/
