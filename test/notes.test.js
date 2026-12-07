@@ -24,3 +24,32 @@ test('parseId accepts positive integers only', () => {
   assert.equal(parseId('42'), 42);
   for (const bad of ['0', '-1', '1.5', 'abc', '', '01']) assert.equal(parseId(bad), null, bad);
 });
+
+test('validateNote accepts a title of exactly 80 characters', () => {
+  assert.equal(MAX_TITLE, 80);
+  assert.deepEqual(validateNote({ title: 'x'.repeat(80) }), { note: { title: 'x'.repeat(80), body: '' } });
+});
+
+test('validateNote refuses an 81-character title, even when the body is also too long', () => {
+  const result = validateNote({ title: 'x'.repeat(81) });
+  assert.equal(result.error, 'title must be at most 80 characters');
+  assert.equal(result.note, undefined);
+  const both = validateNote({ title: 'x'.repeat(81), body: 'x'.repeat(2001) });
+  assert.equal(both.error, 'title must be at most 80 characters');
+  assert.equal(both.note, undefined);
+});
+
+test('validateNote refuses 90- and 100-character titles', () => {
+  for (const length of [90, 100]) {
+    const result = validateNote({ title: 'x'.repeat(length) });
+    assert.equal(result.error, 'title must be at most 80 characters', `length ${length}`);
+    assert.equal(result.note, undefined, `length ${length}`);
+  }
+});
+
+test('validateNote measures the title limit after trimming', () => {
+  assert.deepEqual(validateNote({ title: '   ' + 'x'.repeat(80) + '\t ' }), { note: { title: 'x'.repeat(80), body: '' } });
+  const result = validateNote({ title: ' ' + 'x'.repeat(81) + ' ' });
+  assert.equal(result.error, 'title must be at most 80 characters');
+  assert.equal(result.note, undefined);
+});
