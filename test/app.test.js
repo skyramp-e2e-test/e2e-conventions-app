@@ -80,3 +80,48 @@ test('DELETE /api/notes/:id returns 204 when the note existed', async () => {
     assert.deepEqual(pool.queries[0].params, [3]);
   });
 });
+
+test('POST /api/notes accepts a title of exactly 80 characters', async () => {
+  const pool = fakePool([{ id: 9, title: 'x'.repeat(80), body: '', created_at: '2026-01-01T00:00:00Z' }]);
+  await withServer(pool, async (base) => {
+    const res = await fetch(`${base}/api/notes`, json({ title: 'x'.repeat(80) }));
+    assert.equal(res.status, 201);
+    assert.equal(pool.queries.length, 1);
+    assert.deepEqual(pool.queries[0].params, ['x'.repeat(80), '']);
+  });
+});
+
+test('POST /api/notes refuses an 81-character title with 400 and writes nothing', async () => {
+  const pool = fakePool();
+  await withServer(pool, async (base) => {
+    const res = await fetch(`${base}/api/notes`, json({ title: 'x'.repeat(81), body: 'b' }));
+    assert.equal(res.status, 400);
+    assert.deepEqual(await res.json(), { error: 'title must be at most 80 characters' });
+    assert.equal(pool.queries.length, 0);
+  });
+});
+
+test('POST /api/notes refuses a 100-character title with 400 and writes nothing', async () => {
+  const pool = fakePool();
+  await withServer(pool, async (base) => {
+    const res = await fetch(`${base}/api/notes`, json({ title: 'x'.repeat(100) }));
+    assert.equal(res.status, 400);
+    assert.deepEqual(await res.json(), { error: 'title must be at most 80 characters' });
+    assert.equal(pool.queries.length, 0);
+  });
+});
+
+test('the Notes page limits the title field to the server title limit', async () => {
+  const { MAX_TITLE } = require('../src/notes');
+  await withServer(fakePool(), async (base) => {
+    const res = await fetch(`${base}/`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    const input = html.match(/<input\b[^>]*\bid="title"[^>]*>/);
+    assert.ok(input, 'title input not found');
+    const maxlength = input[0].match(/\bmaxlength="(\d+)"/);
+    assert.ok(maxlength, 'title input has no maxlength');
+    assert.equal(Number(maxlength[1]), MAX_TITLE);
+    assert.equal(Number(maxlength[1]), 80);
+  });
+});
